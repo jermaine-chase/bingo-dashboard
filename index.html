@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Bingo Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<style>
+:root {
+  --bg: #0f172a;
+  --panel: #020617;
+  --border: #1e293b;
+  --text: #e5e7eb;
+  --muted: #94a3b8;
+
+  --square-bg: #f1f5f9;
+  --square-text: #020617;
+  --square-complete: #4ade80;
+
+  --active-ring: #38bdf8;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 1.5rem;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  margin-bottom: 1rem;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 0 0 .5rem 0;
+}
+
+.scope-tabs {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.scope-tabs button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: .4rem .75rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.scope-tabs button.active {
+  outline: 2px solid var(--active-ring);
+}
+
+main {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 2rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.card.active {
+  box-shadow: 0 0 0 2px var(--active-ring);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: .75rem;
+  gap: 1rem;
+}
+
+.card-title {
+  font-weight: 600;
+}
+
+.card-meta {
+  font-size: .8rem;
+  color: var(--muted);
+}
+
+.bingo-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.square {
+  aspect-ratio: 1 / 1;
+  background: var(--square-bg);
+  color: var(--square-text);
+  border-radius: 6px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: .85rem;
+  font-weight: 600;
+  transition: all .25s ease;
+}
+
+.square.complete {
+  background: var(--square-complete);
+  color: #022c22;
+  box-shadow: inset 0 0 0 3px #16a34a;
+}
+
+.empty {
+  color: var(--muted);
+  font-style: italic;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Bingo</h1>
+  <div class="scope-tabs" id="scopeTabs"></div>
+</header>
+
+<main id="content"></main>
+
+<script>
+/* =============================
+   CONFIG
+============================= */
+const API_URL = "https://i5rikl8f4k.execute-api.us-east-1.amazonaws.com/api/bingo-cards";
+const AUTO_REFRESH_MS = 30000;
+
+/* =============================
+   STATE
+============================= */
+let data = null;
+let activeScope = "daily";
+
+/* =============================
+   INIT
+============================= */
+fetchData();
+setInterval(fetchData, AUTO_REFRESH_MS);
+
+/* =============================
+   DATA
+============================= */
+async function fetchData() {
+  try {
+    const res = await fetch(API_URL);
+    data = await res.json();
+    render();
+  } catch (e) {
+    document.getElementById("content").innerHTML =
+      "<p class='empty'>Failed to load bingo data.</p>";
+  }
+}
+
+/* =============================
+   RENDER
+============================= */
+function render() {
+  renderTabs();
+  renderScope(activeScope);
+}
+
+function renderTabs() {
+  const scopes = ["daily","weekly","monthly","quarterly","yearly"];
+  const tabs = document.getElementById("scopeTabs");
+  tabs.innerHTML = "";
+
+  scopes.forEach(scope => {
+    if (!data.cards[scope] || data.cards[scope].length === 0) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = scope.charAt(0).toUpperCase() + scope.slice(1);
+    btn.className = scope === activeScope ? "active" : "";
+    btn.onclick = () => {
+      activeScope = scope;
+      render();
+    };
+    tabs.appendChild(btn);
+  });
+}
+
+function renderScope(scope) {
+  const container = document.getElementById("content");
+  container.innerHTML = "";
+
+  const cards = data.cards[scope] || [];
+
+  if (cards.length === 0) {
+    container.innerHTML = "<p class='empty'>No bingo cards for this scope.</p>";
+    return;
+  }
+
+  cards.forEach(card => {
+    container.appendChild(renderCard(card));
+  });
+}
+
+function renderCard(card) {
+  const wrapper = document.createElement("section");
+  wrapper.className = "card" + (card.active ? " active" : "");
+
+  const header = document.createElement("div");
+  header.className = "card-header";
+
+  const title = document.createElement("div");
+  title.className = "card-title";
+  title.textContent = card.category
+    ? `${card.scope} — ${card.category}`
+    : card.scope;
+
+  const meta = document.createElement("div");
+  meta.className = "card-meta";
+  meta.textContent = card.period + (card.active ? " • Active" : "");
+
+  header.appendChild(title);
+  header.appendChild(meta);
+
+  const grid = document.createElement("div");
+  grid.className = "bingo-grid";
+
+  const squares = card.squares || [];
+
+  for (let i = 0; i < 25; i++) {
+    const sq = document.createElement("div");
+    sq.className = "square";
+
+    if (squares[i]) {
+      sq.textContent = squares[i].label;
+      if (squares[i].checked || /free space/i.test(squares[i].label)) {
+        sq.classList.add("complete");
+      }
+    } else {
+      sq.textContent = "";
+    }
+
+    grid.appendChild(sq);
+  }
+
+  wrapper.appendChild(header);
+  wrapper.appendChild(grid);
+  return wrapper;
+}
+</script>
+
+</body>
+</html>
